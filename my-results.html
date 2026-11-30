@@ -78,6 +78,7 @@
     </style>
     <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+    <script src="firebase-config.js"></script>
 </head>
 <body>
 
@@ -114,15 +115,6 @@
 
     <script>
         // *** ĐÂY LÀ BƯỚC QUAN TRỌNG NHẤT ***
-        // *** Đảm bảo firebaseConfig của bạn giống hệt như thế này ***
-        const firebaseConfig = {
-          apiKey: "AIzaSyDmRq3djRZHElhC2T_EYsU7v5vrzwRyybY",
-          authDomain: "webkiemtra-66cdc.firebaseapp.com",
-          projectId: "webkiemtra-66cdc",
-          storageBucket: "webkiemtra-66cdc.firebasestorage.app",
-          messagingSenderId: "181113887829",
-          appId: "1:181113887829:web:49535ee20d85b7395948dc"
-        };
         
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
