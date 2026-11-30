@@ -3694,8 +3694,10 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
                     ? userAnswersArray[index] 
                     : (q.userChoice || q.userAnswer || q.selected || q.dapAnChon || q.choice || '');
 
+            // Đáp án thí sinh chọn được lưu dạng chữ thường (không mã hóa base64),
+            // nên KHÔNG dùng decodeSafe ở đây (chỉ đáp án đúng mới bị mã hóa).
             const decodedChoice = (rawChoice !== null && rawChoice !== undefined && rawChoice !== '') 
-                       ? decodeSafe(rawChoice) 
+                       ? String(rawChoice) 
                        : '';
 
             const isSkipped = rawChoice === null || rawChoice === undefined || rawChoice === '' || decodedChoice === 'Không chọn';
