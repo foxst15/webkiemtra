@@ -1235,6 +1235,7 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
       }
 
       let currentQNum = 0;
+      let inAnswerSection = false;
       let currentOptionsFormatting = [];
 
       const finalizeFormattingCheck = () => {
@@ -1255,6 +1256,16 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
           if (child.localName === 'p') {
             const parsed = parseParagraphNode(child);
             if (!parsed.text) continue;
+
+            // Gặp tiêu đề phần đáp án (BẢNG ĐÁP ÁN..., HƯỚNG DẪN CHẤM...) -> bỏ qua toàn bộ chữ phía sau
+            // (tiêu đề, mô tả, ghi chú thang điểm...), chỉ còn đọc các bảng đáp án.
+            if (/^[-–—=*\s]*(?:BẢNG ĐÁP ÁN|HƯỚNG DẪN CHẤM|ĐÁP ÁN THAM KHẢO)/i.test(parsed.text)) {
+              finalizeFormattingCheck();
+              currentQNum = 0;
+              inAnswerSection = true;
+              continue;
+            }
+            if (inAnswerSection) continue;
 
             const qStart = parsed.text.match(/^(?:Câu|Bài|Question)\s*(\d+)\s*[\.\:\)\-\–]/i);
             if (qStart) {
@@ -1924,7 +1935,7 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
           /^Thời gian làm bài\s*:/i,
           /^[-–—=*\s]*HẾT[-–—=*\s]*$/i,
           /^[-–—=*\s]*HƯỚNG DẪN CHẤM[-–—=*\s]*$/i,
-          /^[-–—=*\s]*BẢNG ĐÁP ÁN[-–—=*\s]*$/i
+          /^[-–—=*\s]*BẢNG ĐÁP ÁN\b/i
         ];
         return noisePatterns.some(regex => regex.test(trimmed));
       }
@@ -2004,7 +2015,8 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
         const quickAnswerMap = { ...detectedDocxAnswerMap, ...parseQuickAnswerString(quickKeyStr) };
 
         let mainExamText = rawText;
-        const answerSectionSplit = rawText.split(/\n\s*(?:BẢNG ĐÁP ÁN|HƯỚNG DẪN CHẤM|ĐÁP ÁN THAM KHẢO|---+\s*ĐÁP ÁN\s*---+)\s*\n/i);
+        // Tiêu đề phần đáp án có thể kèm chữ phía sau (VD: "BẢNG ĐÁP ÁN CHÍNH THỨC – ..."), nên cắt từ đầu dòng đó
+        const answerSectionSplit = rawText.split(/\n[ \t]*(?:BẢNG ĐÁP ÁN|HƯỚNG DẪN CHẤM|ĐÁP ÁN THAM KHẢO|---+\s*ĐÁP ÁN\s*---+)[^\n]*(?:\n|$)/i);
         if (answerSectionSplit.length > 1) {
           mainExamText = answerSectionSplit[0];
           const footerAnswerMap = parseQuickAnswerString(answerSectionSplit.slice(1).join('\n'));
