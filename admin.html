@@ -338,7 +338,6 @@
   <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
-  <script src="firebase-config.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.21/mammoth.browser.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -847,6 +846,14 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
   </div>
 
   <script>
+    const firebaseConfig = {
+     apiKey: "AIzaSyDmRq3djRZHElhC2T_EYsU7v5vrzwRyybY",
+     authDomain: "webkiemtra-66cdc.firebaseapp.com",
+     projectId: "webkiemtra-66cdc",
+     storageBucket: "webkiemtra-66cdc.firebasestorage.app",
+     messagingSenderId: "181113887829",
+     appId: "1:181113887829:web:49535ee20d85b7395948dc"
+    };
     
     const MAX_IMAGE_SIZE_KB = 500; 
 
@@ -1228,7 +1235,6 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
       }
 
       let currentQNum = 0;
-      let inAnswerSection = false;
       let currentOptionsFormatting = [];
 
       const finalizeFormattingCheck = () => {
@@ -1249,16 +1255,6 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
           if (child.localName === 'p') {
             const parsed = parseParagraphNode(child);
             if (!parsed.text) continue;
-
-            // Gặp tiêu đề phần đáp án (BẢNG ĐÁP ÁN..., HƯỚNG DẪN CHẤM...) -> bỏ qua toàn bộ chữ phía sau
-            // (tiêu đề, mô tả, ghi chú thang điểm...), chỉ còn đọc các bảng đáp án.
-            if (/^[-–—=*\s]*(?:BẢNG ĐÁP ÁN|HƯỚNG DẪN CHẤM|ĐÁP ÁN THAM KHẢO)/i.test(parsed.text)) {
-              finalizeFormattingCheck();
-              currentQNum = 0;
-              inAnswerSection = true;
-              continue;
-            }
-            if (inAnswerSection) continue;
 
             const qStart = parsed.text.match(/^(?:Câu|Bài|Question)\s*(\d+)\s*[\.\:\)\-\–]/i);
             if (qStart) {
@@ -1747,7 +1743,22 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
       });
     }
 
-    auth.onAuthStateChanged(user => {
+    async function hasAdminRole(user) {
+      try {
+        const snap = await db.collection('adminconfig').doc(user.uid).get();
+        return snap.exists && snap.data().role === 'admin';
+      } catch (e) {
+        return false; // rules từ chối đọc = không phải admin
+      }
+    }
+
+    auth.onAuthStateChanged(async user => {
+      if (user && !(await hasAdminRole(user))) {
+        errorMsg.innerText = "Tài khoản này không có quyền Admin.";
+        errorMsg.style.display = 'block';
+        await auth.signOut();
+        return;
+      }
       if (user) {
         currentUser = user;
         loginContainer.style.display = 'none';
@@ -1928,7 +1939,7 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
           /^Thời gian làm bài\s*:/i,
           /^[-–—=*\s]*HẾT[-–—=*\s]*$/i,
           /^[-–—=*\s]*HƯỚNG DẪN CHẤM[-–—=*\s]*$/i,
-          /^[-–—=*\s]*BẢNG ĐÁP ÁN\b/i
+          /^[-–—=*\s]*BẢNG ĐÁP ÁN[-–—=*\s]*$/i
         ];
         return noisePatterns.some(regex => regex.test(trimmed));
       }
@@ -2008,8 +2019,7 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
         const quickAnswerMap = { ...detectedDocxAnswerMap, ...parseQuickAnswerString(quickKeyStr) };
 
         let mainExamText = rawText;
-        // Tiêu đề phần đáp án có thể kèm chữ phía sau (VD: "BẢNG ĐÁP ÁN CHÍNH THỨC – ..."), nên cắt từ đầu dòng đó
-        const answerSectionSplit = rawText.split(/\n[ \t]*(?:BẢNG ĐÁP ÁN|HƯỚNG DẪN CHẤM|ĐÁP ÁN THAM KHẢO|---+\s*ĐÁP ÁN\s*---+)[^\n]*(?:\n|$)/i);
+        const answerSectionSplit = rawText.split(/\n\s*(?:BẢNG ĐÁP ÁN|HƯỚNG DẪN CHẤM|ĐÁP ÁN THAM KHẢO|---+\s*ĐÁP ÁN\s*---+)\s*\n/i);
         if (answerSectionSplit.length > 1) {
           mainExamText = answerSectionSplit[0];
           const footerAnswerMap = parseQuickAnswerString(answerSectionSplit.slice(1).join('\n'));
@@ -3312,8 +3322,24 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
               || firebase.initializeApp(firebaseConfig, 'SecondaryAdminCreator');
             const secondaryAuth = secondaryApp.auth();
 
-            await secondaryAuth.createUserWithEmailAndPassword(newEmail, newPass);
+            const cred = await secondaryAuth.createUserWithEmailAndPassword(newEmail, newPass);
+            const newUid = cred.user.uid;
             await secondaryAuth.signOut();
+
+            // Ghi role admin bằng quyền của admin đang đăng nhập (rules: adminconfig/{uid}.role == 'admin')
+            try {
+              await db.collection('adminconfig').doc(newUid).set({
+                role: 'admin',
+                email: newEmail,
+                createdBy: currentUser.email,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+              }, { merge: true });
+            } catch (roleErr) {
+              console.error('Lỗi ghi role admin:', roleErr);
+              msgEl.style.color = '#dc3545';
+              msgEl.innerText = `Đã tạo tài khoản ${newEmail} nhưng chưa ghi được role admin. Vào Firebase Console → Firestore → adminconfig, tạo document ID = ${newUid} với trường role = "admin".`;
+              return;
+            }
 
             msgEl.style.color = '#28a745';
             msgEl.innerText = `✅ Tạo thành công tài khoản Admin: ${newEmail}`;
@@ -3699,10 +3725,8 @@ d23480201013,Trần Thị B,D23_TH01</code></pre>
                     ? userAnswersArray[index] 
                     : (q.userChoice || q.userAnswer || q.selected || q.dapAnChon || q.choice || '');
 
-            // Đáp án thí sinh chọn được lưu dạng chữ thường (không mã hóa base64),
-            // nên KHÔNG dùng decodeSafe ở đây (chỉ đáp án đúng mới bị mã hóa).
             const decodedChoice = (rawChoice !== null && rawChoice !== undefined && rawChoice !== '') 
-                       ? String(rawChoice) 
+                       ? decodeSafe(rawChoice) 
                        : '';
 
             const isSkipped = rawChoice === null || rawChoice === undefined || rawChoice === '' || decodedChoice === 'Không chọn';
